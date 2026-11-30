@@ -110,6 +110,7 @@ local success, errorMessage = pcall(function()
         hitSoundEnabled = true, hitSoundId = "rbxassetid://5152650764",
         ambientR = 0, ambientG = 0, ambientB = 0,
         keybinds = {},
+        pluginData = {},
     }
 
     -- =========================================
@@ -851,15 +852,28 @@ local success, errorMessage = pcall(function()
     local activePluginInstances = {}
     local pluginCleanups = {}
     local pluginTabs = {}
+    local isolatedAPIs = {}
 
     local PluginAPI = {
         CreateTab = AddTab, CreatePanel = CreatePanel, CreateCheckbox = CreateCheckbox,
         CreateSlider = CreateSlider, CreateButton = CreateButton, CreateColorPreset = CreateColorPreset,
         State = state, Theme = Theme, Players = Players, Workspace = Workspace, Lighting = Lighting,
         RunService = RunService, Drawing = Drawing, Player = player,
-        tabButtons = tabButtons, -- ДОБАВИТЬ ЭТО
-        UserInputService = UserInputService, -- ДОБАВИТЬ ДЛЯ CLICK SOUNDS
-        SoundService = SoundService, -- ДОБАВИТЬ ДЛЯ ЗВУКОВ
+        tabButtons = tabButtons,
+        UserInputService = UserInputService,
+        SoundService = SoundService,
+        
+        SaveData = function(pluginName, data)
+            if not state.pluginData then state.pluginData = {} end
+            state.pluginData[pluginName] = data
+        end,
+        LoadData = function(pluginName)
+            if state.pluginData and state.pluginData[pluginName] then
+                return state.pluginData[pluginName]
+            end
+            return nil
+        end,
+        
         CreateHighlight = function(adornee, fill, outline)
             local h = Instance.new("Highlight"); h.FillColor = fill; h.OutlineColor = outline or Color3.new(1,1,1)
             h.FillTransparency = 0.5; h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop; h.Adornee = adornee; h.Parent = parentGui
@@ -892,6 +906,7 @@ local success, errorMessage = pcall(function()
                 pluginCleanups[name] = nil
             end
             activePluginInstances[name] = nil
+            isolatedAPIs[name] = nil
             print("[SCEEThub] Plugin unloaded: "..name)
         end
     end
@@ -911,6 +926,8 @@ local success, errorMessage = pcall(function()
             table.insert(pluginCleanups[name], fn)
         end
 
+        isolatedAPIs[name] = isolatedAPI
+
         task.spawn(function()
             local fn = loadstring(src)
             if fn then
@@ -919,6 +936,10 @@ local success, errorMessage = pcall(function()
                     local runSuccess, err = pcall(pluginFunc, isolatedAPI)
                     if runSuccess then
                         activePluginInstances[name] = true
+                        -- Применяем сохраненные настройки, если есть
+                        if state.pluginData and state.pluginData[name] and isolatedAPI.onLoad then
+                            pcall(isolatedAPI.onLoad, state.pluginData[name])
+                        end
                         print("[SCEEThub] Plugin loaded: "..name)
                     else
                         warn("[Plugin Error] "..name..": "..tostring(err))
@@ -1762,7 +1783,7 @@ end]]
 
     _G.SCEEThub_OpenBinds = function() bindFrame.Visible = not bindFrame.Visible end
     
-    local bindButtons = {} -- Исправлено: добавлена таблица
+    local bindButtons = {}
 
     local function AddBind(name, stateKey)
         local btn = Instance.new("TextButton")
