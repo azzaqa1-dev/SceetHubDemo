@@ -281,12 +281,31 @@ local success, errorMessage = pcall(function()
     Sidebar.BorderSizePixel = 0
     Sidebar.ZIndex = 10
     Sidebar.Parent = Main
-    Sidebar.ScrollBarThickness = 2
+     Sidebar.ScrollBarThickness = 2
     Sidebar.ScrollBarImageColor3 = Theme.Accent
     Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
     Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
     Sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
     Sidebar.ElasticBehavior = Enum.ElasticBehavior.Never
+
+        UserInputService.InputChanged:Connect(function(input, gameProcessed)
+        if _closed then return end
+        if input.UserInputType == Enum.UserInputType.MouseWheel then
+            -- Проверяем, находится ли мышь над Sidebar
+            local mousePos = UserInputService:GetMouseLocation()
+            local sidebarAbsPos = Sidebar.AbsolutePosition
+            local sidebarAbsSize = Sidebar.AbsoluteSize
+            
+            if mousePos.X >= sidebarAbsPos.X and mousePos.X <= sidebarAbsPos.X + sidebarAbsSize.X and
+               mousePos.Y >= sidebarAbsPos.Y and mousePos.Y <= sidebarAbsPos.Y + sidebarAbsSize.Y then
+                -- Прокручиваем
+                local scrollAmount = input.Position.Z * 20 -- скорость прокрутки
+                local newY = Sidebar.CanvasPosition.Y - scrollAmount
+                local maxY = math.max(0, Sidebar.AbsoluteCanvasSize.Y - Sidebar.AbsoluteSize.Y)
+                Sidebar.CanvasPosition = Vector2.new(0, math.clamp(newY, 0, maxY))
+            end
+        end
+    end)
 
     local SidebarLine = Instance.new("Frame")
     SidebarLine.Size = UDim2.new(0, 1, 1, -26)
