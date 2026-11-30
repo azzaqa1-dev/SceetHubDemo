@@ -29,7 +29,7 @@ local success, errorMessage = pcall(function()
     local ApplyTheme   
 
     local MARKER_ATTR = "SCEEThub"
-    local MARKER_VAL  = "v14.2"
+    local MARKER_VAL  = "v14.3"
     local OLD_GUI_NAMES = { SCEEThub = true, SkeetLoading = true }
     local OLD_FX_NAMES  = { MenuBlur = true, CSGO_ColorCorrection = true, CSGO_Bloom = true, CustomBloom = true }
 
@@ -254,7 +254,7 @@ local success, errorMessage = pcall(function()
     Title.Size = UDim2.new(1, -60, 1, 0)
     Title.Position = UDim2.new(0, 10, 0, 0)
     Title.BackgroundTransparency = 1
-    Title.Text = "SKEET.CC // LUA // V14.2 // UNIVERSAL"
+    Title.Text = "SKEET.CC // LUA // V14.3 // UNIVERSAL"
     Title.TextColor3 = Theme.Text
     Title.Font = Enum.Font.GothamBold
     Title.TextSize = 11
@@ -314,14 +314,24 @@ local success, errorMessage = pcall(function()
     Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
     Sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
     Sidebar.ElasticBehavior = Enum.ElasticBehavior.Never
+    Sidebar.Active = true
 
-    -- Универсальная прокрутка
+    -- Универсальная прокрутка (работает через UIS и проверку позиции мыши)
     local function AddScrollSupport(scrollFrame)
-        scrollFrame.InputChanged:Connect(function(input)
+        UserInputService.InputChanged:Connect(function(input)
+            if _closed then return end
             if input.UserInputType == Enum.UserInputType.MouseWheel then
-                local newPos = scrollFrame.CanvasPosition.Y - (input.Position.Z * 20)
-                local maxY = math.max(0, scrollFrame.AbsoluteCanvasSize.Y - scrollFrame.AbsoluteSize.Y)
-                scrollFrame.CanvasPosition = Vector2.new(0, math.clamp(newPos, 0, maxY))
+                local mousePos = UserInputService:GetMouseLocation()
+                local sfPos = scrollFrame.AbsolutePosition
+                local sfSize = scrollFrame.AbsoluteSize
+                
+                if mousePos.X >= sfPos.X and mousePos.X <= sfPos.X + sfSize.X and
+                   mousePos.Y >= sfPos.Y and mousePos.Y <= sfPos.Y + sfSize.Y then
+                   
+                    local newPos = scrollFrame.CanvasPosition.Y - (input.Position.Z * 30)
+                    local maxY = math.max(0, scrollFrame.AbsoluteCanvasSize.Y - scrollFrame.AbsoluteSize.Y)
+                    scrollFrame.CanvasPosition = Vector2.new(0, math.clamp(newPos, 0, maxY))
+                end
             end
         end)
     end
@@ -423,6 +433,7 @@ local success, errorMessage = pcall(function()
         Page.CanvasSize = UDim2.new(0, 0, 0, 0)
         Page.ZIndex = 6
         Page.Parent = Content
+        Page.Active = true
         tabFrames[name] = Page
         Instance.new("UIListLayout", Page).Padding = UDim.new(0, 10)
         
@@ -653,6 +664,7 @@ local success, errorMessage = pcall(function()
     end
 
  function ApplyTheme()
+       
         Theme.Accent = state.uiAccent
         GradientColors = ColorSequence.new({
             ColorSequenceKeypoint.new(0.00, Theme.Accent),
