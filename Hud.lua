@@ -1,11 +1,11 @@
---[[ SCEEThub HUD v14.1 UNIVERSAL — LuaObfuscator ready
-     Без getfenv/setfenv/debug/string.dump.
-     loadstring только на рантайм-строках (файлы/юзер-инпут). ]]
-
 local FALLBACK_URL = "https://pastebin.com/raw/cL9hjU2E"
-
 local success, errorMessage = pcall(function()
-
+    local expectedKey = "SECURE_" .. "SCEET_" .. "KEY_" .. "2026"
+    if _G.SCEEThub_Auth ~= expectedKey then
+        game.Players.LocalPlayer:Kick("\n[SCEEThub] Ошибка авторизации!\nЗапускайте скрипт только через официальный Loader.")
+        return
+    end
+    _G.SCEEThub_Auth = nil 
     -- ===== Services =====
     local Players           = game:GetService("Players")
     local UserInputService  = game:GetService("UserInputService")
@@ -22,12 +22,11 @@ local success, errorMessage = pcall(function()
     local player    = Players.LocalPlayer
     local parentGui = (gethui and gethui()) or player:WaitForChild("PlayerGui")
 
-    -- =========================================
     -- 0. STATE GUARDS & MARKER
-    -- =========================================
+
     local _closed      = false
     local _connections = {}
-    local ApplyTheme   -- forward declaration
+    local ApplyTheme   
 
     local MARKER_ATTR = "SCEEThub"
     local MARKER_VAL  = "v14.1"
@@ -817,9 +816,7 @@ local success, errorMessage = pcall(function()
         CreateButton(EP, "Rejoin Server", function() game:GetService("TeleportService"):Teleport(game.PlaceId, player) end)
     end
 
-    -- =========================================
-    -- 5. PLUGIN SYSTEM
-    -- =========================================
+
     local activePluginInstances = {}
     local pluginCleanups = {}
     local pluginTabs = {}
@@ -835,7 +832,7 @@ local success, errorMessage = pcall(function()
             return h
         end,
         SetSky = function(a,o,c,f) Lighting.Ambient = a; Lighting.OutdoorAmbient = o; Lighting.ClockTime = c; Lighting.FogEnd = f end,
-        RegisterCleanup = function(fn) end, -- overridden per-plugin в LoadPlugin
+        RegisterCleanup = function(fn) end, 
         Log = function(msg) print("[Plugin] "..tostring(msg)) end
     }
 
