@@ -610,7 +610,7 @@ local success, errorMessage = pcall(function()
         end
     end
 
-    function ApplyTheme()
+ function ApplyTheme()
         Theme.Accent = state.uiAccent
         GradientColors = ColorSequence.new({
             ColorSequenceKeypoint.new(0.00, Theme.Accent),
@@ -618,11 +618,34 @@ local success, errorMessage = pcall(function()
             ColorSequenceKeypoint.new(1.00, Theme.Accent)
         })
         MainStroke.Color = Theme.Border
+        
+        -- Красим все вкладки
         for _, btn in pairs(tabButtons) do
             local ind = btn:FindFirstChild("Indicator")
             if ind then ind.BackgroundColor3 = Theme.Accent end
         end
+
+        -- Пробегаемся по всему интерфейсу и ищем слайдеры/галочки для перекраски
+        for _, gui in ipairs(parentGui:GetChildren()) do
+            if gui:IsA("ScreenGui") and isOurs(gui) then
+                for _, obj in ipairs(gui:GetDescendants()) do
+                    -- Красим ползунки и галочки в акцентный цвет
+                    if obj:IsA("Frame") then
+                        if obj.Name == "Check" or (obj.Parent and obj.Parent.Name == "Fill") then
+                            pcall(function() obj.BackgroundColor3 = Theme.Accent end)
+                        end
+                    end
+                    -- Красим текст цифр (Value)
+                    if obj:IsA("TextLabel") and obj.Parent and obj.Parent.Name == "Slider" then
+                        pcall(function() obj.TextColor3 = Theme.Accent end)
+                    end
+                end
+            end
+        end
     end
+    
+    -- Сохраняем ссылку в глобальную переменную для плагинов
+    _G.ApplyTheme = ApplyTheme
 
     -- =========================================
     -- 4. FILLING TABS
@@ -834,6 +857,9 @@ local success, errorMessage = pcall(function()
         CreateSlider = CreateSlider, CreateButton = CreateButton, CreateColorPreset = CreateColorPreset,
         State = state, Theme = Theme, Players = Players, Workspace = Workspace, Lighting = Lighting,
         RunService = RunService, Drawing = Drawing, Player = player,
+        tabButtons = tabButtons, -- ДОБАВИТЬ ЭТО
+        UserInputService = UserInputService, -- ДОБАВИТЬ ДЛЯ CLICK SOUNDS
+        SoundService = SoundService, -- ДОБАВИТЬ ДЛЯ ЗВУКОВ
         CreateHighlight = function(adornee, fill, outline)
             local h = Instance.new("Highlight"); h.FillColor = fill; h.OutlineColor = outline or Color3.new(1,1,1)
             h.FillTransparency = 0.5; h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop; h.Adornee = adornee; h.Parent = parentGui
