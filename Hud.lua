@@ -6,6 +6,7 @@ local success, errorMessage = pcall(function()
         return
     end
     _G.SCEEThub_Auth = nil 
+    
     -- ===== Services =====
     local Players           = game:GetService("Players")
     local UserInputService  = game:GetService("UserInputService")
@@ -23,7 +24,6 @@ local success, errorMessage = pcall(function()
     local parentGui = (gethui and gethui()) or player:WaitForChild("PlayerGui")
 
     -- 0. STATE GUARDS & MARKER
-
     local _closed      = false
     local _connections = {}
     local ApplyTheme   
@@ -109,6 +109,7 @@ local success, errorMessage = pcall(function()
         noFog = false, removeSmoke = false, removeSky = false, disablePostFx = false, visualRecoil = 0, propTransparency = 0,
         hitSoundEnabled = true, hitSoundId = "rbxassetid://5152650764",
         ambientR = 0, ambientG = 0, ambientB = 0,
+        keybinds = {},
     }
 
     -- =========================================
@@ -271,7 +272,7 @@ local success, errorMessage = pcall(function()
     CloseBtn.ZIndex = 11
     CloseBtn.Parent = TopBar
 
-    local Sidebar = Instance.new("Frame")
+    local Sidebar = Instance.new("ScrollingFrame")
     Sidebar.Name = "Sidebar"
     Sidebar.Size = UDim2.new(0, 130, 1, -26)
     Sidebar.Position = UDim2.new(0, 0, 0, 26)
@@ -279,14 +280,20 @@ local success, errorMessage = pcall(function()
     Sidebar.BorderSizePixel = 0
     Sidebar.ZIndex = 10
     Sidebar.Parent = Main
+    Sidebar.ScrollBarThickness = 2
+    Sidebar.ScrollBarImageColor3 = Theme.Accent
+    Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+    Sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
+    Sidebar.ElasticBehavior = Enum.ElasticBehavior.Never
 
     local SidebarLine = Instance.new("Frame")
-    SidebarLine.Size = UDim2.new(0, 1, 1, 0)
-    SidebarLine.Position = UDim2.new(1, 0, 0, 0)
+    SidebarLine.Size = UDim2.new(0, 1, 1, -26)
+    SidebarLine.Position = UDim2.new(0, 130, 0, 26)
     SidebarLine.BackgroundColor3 = Theme.Border
     SidebarLine.BorderSizePixel = 0
     SidebarLine.ZIndex = 11
-    SidebarLine.Parent = Sidebar
+    SidebarLine.Parent = Main
 
     local Content = Instance.new("Frame")
     Content.Size = UDim2.new(1, -130, 1, -26)
@@ -305,18 +312,20 @@ local success, errorMessage = pcall(function()
 
     local function UpdateTabPositions()
         local y = 5
+        local padding = 10
         table.sort(tabOrder, function(a, b)
             local btnA, btnB = tabButtons[a], tabButtons[b]
             if btnA and btnB then return btnA.LayoutOrder < btnB.LayoutOrder end
             return false
         end)
-        for _, name in ipairs(tabOrder) do
+         for _, name in ipairs(tabOrder) do
             local btn = tabButtons[name]
             if btn then
                 btn.Position = UDim2.new(0, 0, 0, y)
                 y = y + 32
             end
         end
+        Sidebar.CanvasSize = UDim2.new(0, 0, 0, y + padding)
     end
 
     local function SwitchTab(tabName)
@@ -601,7 +610,6 @@ local success, errorMessage = pcall(function()
         end
     end
 
-    -- ApplyTheme определён здесь, чтобы Config-таб ниже мог его использовать
     function ApplyTheme()
         Theme.Accent = state.uiAccent
         GradientColors = ColorSequence.new({
@@ -816,7 +824,7 @@ local success, errorMessage = pcall(function()
         CreateButton(EP, "Rejoin Server", function() game:GetService("TeleportService"):Teleport(game.PlaceId, player) end)
     end
 
-
+    -- PLUGIN SYSTEM
     local activePluginInstances = {}
     local pluginCleanups = {}
     local pluginTabs = {}
@@ -1084,6 +1092,9 @@ end]]
         end)
 
         local KeybindPanel = CreatePanel(Row6, "KEYBINDS & MISC", 270, 160)
+        CreateButton(KeybindPanel, "Open Bind Menu (Right Side)", function()
+            if _G.SCEEThub_OpenBinds then _G.SCEEThub_OpenBinds() end
+        end)
         KeybindPanel.Position = UDim2.new(0, 285, 0, 170)
 
         btnMenuKey = CreateButton(KeybindPanel, "Menu Key: " .. tostring(state.menuKey), function() SetKeybind("menuKey", btnMenuKey) end)
@@ -1703,48 +1714,91 @@ end]]
 
     CloseBtn.MouseButton1Click:Connect(CloseMenu)
 
-    table.insert(_connections, UserInputService.InputBegan:Connect(function(input, processed)
-        if _closed then return end
-        if input.KeyCode == Enum.KeyCode.Delete then
-            CloseMenu()
-            return
+    -- BIND MENU (Right Side)
+    local bindGui = Instance.new("ScreenGui")
+    bindGui.Name = randName()
+    bindGui.ResetOnSpawn = false
+    bindGui.Parent = parentGui
+    tag(bindGui)
+
+    local bindFrame = Instance.new("Frame")
+    bindFrame.Size = UDim2.new(0, 200, 0, 400)
+    bindFrame.Position = UDim2.new(1, -210, 0.5, -200)
+    bindFrame.BackgroundColor3 = Theme.Panel
+    bindFrame.Visible = false
+    bindFrame.Parent = bindGui
+
+    local bindList = Instance.new("ScrollingFrame")
+    bindList.Size = UDim2.new(1, 0, 1, 0)
+    bindList.BackgroundTransparency = 1
+    bindList.Parent = bindFrame
+    Instance.new("UIListLayout", bindList)
+
+    _G.SCEEThub_OpenBinds = function() bindFrame.Visible = not bindFrame.Visible end
+    
+    local bindButtons = {} -- Исправлено: добавлена таблица
+
+    local function AddBind(name, stateKey)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 0, 28)
+        btn.BackgroundColor3 = Theme.Background
+        btn.TextColor3 = Theme.Text
+        btn.Font = Enum.Font.GothamMedium
+        btn.TextSize = 12
+        btn.Text = name .. " : [None]"
+        btn.BorderSizePixel = 0
+        btn.Parent = bindList
+        
+        local stroke = Instance.new("UIStroke", btn)
+        stroke.Color = Theme.Border
+        
+        if state.keybinds[stateKey] then
+            btn.Text = name .. " : " .. tostring(state.keybinds[stateKey].key)
         end
 
-        if processed then return end
+        btn.MouseButton1Click:Connect(function()
+            btn.Text = "Press any key..."
+            local connection
+            connection = UserInputService.InputBegan:Connect(function(input, processed)
+                if processed then return end
+                if input.KeyCode ~= Enum.KeyCode.Unknown then
+                    state.keybinds[stateKey] = {
+                        key = input.KeyCode,
+                        mode = "Hold"
+                    }
+                    btn.Text = name .. " : " .. tostring(input.KeyCode)
+                    connection:Disconnect()
+                end
+            end)
+        end)
+        
+        table.insert(bindButtons, btn)
+    end
 
-        if listeningFor then
-            if input.KeyCode ~= Enum.KeyCode.Unknown then
-                state[listeningFor.keyName] = input.KeyCode
-                listeningFor.button.Text = string.format("%s: %s", listeningFor.keyName == "menuKey" and "Menu Key" or "Toggle Key", tostring(input.KeyCode))
-                listeningFor = nil
-            end
-            return
-        end
-
-        if input.KeyCode == state.menuKey then
-            Main.Visible = not Main.Visible
-        end
-    end))
-
-    local dragging, dragStart, startPos
-    TopBar.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true; dragStart = input.Position; startPos = Main.Position
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-            local delta = input.Position - dragStart
-            Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-        end
-    end)
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then dragging = false end
-    end)
-
+    AddBind("Ragebot", "rageEnabled")
+    AddBind("ESP", "espEnabled")
+    AddBind("Silent Aim", "silentAim")
+    
     ApplyTheme()
     RefreshPluginList()
     SwitchTab("Visuals")
+
+    -- Обработка нажатий биндов
+    table.insert(_connections, UserInputService.InputBegan:Connect(function(input, processed)
+        if _closed or processed then return end
+        
+        for stateKey, data in pairs(state.keybinds) do
+            if data.key == input.KeyCode then
+                state[stateKey] = not state[stateKey]
+                
+                for _, ref in ipairs(UI_References.Checkboxes) do
+                    if ref.key == stateKey then
+                        ref.update(state[stateKey])
+                    end
+                end
+            end
+        end
+    end))
 end)
 
 if not success then warn("[SCEEThub Error]: " .. tostring(errorMessage)) else print("[SCEEThub]: v14.1 UNIVERSAL Loaded.") end
