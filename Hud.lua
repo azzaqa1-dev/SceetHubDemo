@@ -29,7 +29,7 @@ local success, errorMessage = pcall(function()
     local ApplyTheme   
 
     local MARKER_ATTR = "SCEEThub"
-    local MARKER_VAL  = "v14.1"
+    local MARKER_VAL  = "v14.2"
     local OLD_GUI_NAMES = { SCEEThub = true, SkeetLoading = true }
     local OLD_FX_NAMES  = { MenuBlur = true, CSGO_ColorCorrection = true, CSGO_Bloom = true, CustomBloom = true }
 
@@ -254,7 +254,7 @@ local success, errorMessage = pcall(function()
     Title.Size = UDim2.new(1, -60, 1, 0)
     Title.Position = UDim2.new(0, 10, 0, 0)
     Title.BackgroundTransparency = 1
-    Title.Text = "SKEET.CC // LUA // V14.1 // UNIVERSAL"
+    Title.Text = "SKEET.CC // LUA // V14.2 // UNIVERSAL"
     Title.TextColor3 = Theme.Text
     Title.Font = Enum.Font.GothamBold
     Title.TextSize = 11
@@ -273,6 +273,33 @@ local success, errorMessage = pcall(function()
     CloseBtn.ZIndex = 11
     CloseBtn.Parent = TopBar
 
+    -- Draggable
+    local function MakeDraggable(frame, dragArea)
+        local dragging, dragInput, dragStart, startPos
+        dragArea.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+                dragging = true
+                dragStart = input.Position
+                startPos = frame.Position
+                input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then dragging = false end
+                end)
+            end
+        end)
+        dragArea.InputChanged:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+                dragInput = input
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(input)
+            if input == dragInput and dragging then
+                local delta = input.Position - dragStart
+                frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+            end
+        end)
+    end
+    MakeDraggable(Main, TopBar)
+
     local Sidebar = Instance.new("ScrollingFrame")
     Sidebar.Name = "Sidebar"
     Sidebar.Size = UDim2.new(0, 130, 1, -26)
@@ -281,31 +308,24 @@ local success, errorMessage = pcall(function()
     Sidebar.BorderSizePixel = 0
     Sidebar.ZIndex = 10
     Sidebar.Parent = Main
-     Sidebar.ScrollBarThickness = 2
+    Sidebar.ScrollBarThickness = 2
     Sidebar.ScrollBarImageColor3 = Theme.Accent
     Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
     Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
     Sidebar.ScrollingDirection = Enum.ScrollingDirection.Y
     Sidebar.ElasticBehavior = Enum.ElasticBehavior.Never
 
-        UserInputService.InputChanged:Connect(function(input, gameProcessed)
-        if _closed then return end
-        if input.UserInputType == Enum.UserInputType.MouseWheel then
-            -- Проверяем, находится ли мышь над Sidebar
-            local mousePos = UserInputService:GetMouseLocation()
-            local sidebarAbsPos = Sidebar.AbsolutePosition
-            local sidebarAbsSize = Sidebar.AbsoluteSize
-            
-            if mousePos.X >= sidebarAbsPos.X and mousePos.X <= sidebarAbsPos.X + sidebarAbsSize.X and
-               mousePos.Y >= sidebarAbsPos.Y and mousePos.Y <= sidebarAbsPos.Y + sidebarAbsSize.Y then
-                -- Прокручиваем
-                local scrollAmount = input.Position.Z * 20 -- скорость прокрутки
-                local newY = Sidebar.CanvasPosition.Y - scrollAmount
-                local maxY = math.max(0, Sidebar.AbsoluteCanvasSize.Y - Sidebar.AbsoluteSize.Y)
-                Sidebar.CanvasPosition = Vector2.new(0, math.clamp(newY, 0, maxY))
+    -- Универсальная прокрутка
+    local function AddScrollSupport(scrollFrame)
+        scrollFrame.InputChanged:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseWheel then
+                local newPos = scrollFrame.CanvasPosition.Y - (input.Position.Z * 20)
+                local maxY = math.max(0, scrollFrame.AbsoluteCanvasSize.Y - scrollFrame.AbsoluteSize.Y)
+                scrollFrame.CanvasPosition = Vector2.new(0, math.clamp(newPos, 0, maxY))
             end
-        end
-    end)
+        end)
+    end
+    AddScrollSupport(Sidebar)
 
     local SidebarLine = Instance.new("Frame")
     SidebarLine.Size = UDim2.new(0, 1, 1, -26)
@@ -405,6 +425,8 @@ local success, errorMessage = pcall(function()
         Page.Parent = Content
         tabFrames[name] = Page
         Instance.new("UIListLayout", Page).Padding = UDim.new(0, 10)
+        
+        AddScrollSupport(Page)
 
         Btn.MouseButton1Click:Connect(function() SwitchTab(name) end)
         UpdateTabPositions()
@@ -639,23 +661,19 @@ local success, errorMessage = pcall(function()
         })
         MainStroke.Color = Theme.Border
         
-        -- Красим все вкладки
         for _, btn in pairs(tabButtons) do
             local ind = btn:FindFirstChild("Indicator")
             if ind then ind.BackgroundColor3 = Theme.Accent end
         end
 
-        -- Пробегаемся по всему интерфейсу и ищем слайдеры/галочки для перекраски
         for _, gui in ipairs(parentGui:GetChildren()) do
             if gui:IsA("ScreenGui") and isOurs(gui) then
                 for _, obj in ipairs(gui:GetDescendants()) do
-                    -- Красим ползунки и галочки в акцентный цвет
                     if obj:IsA("Frame") then
                         if obj.Name == "Check" or (obj.Parent and obj.Parent.Name == "Fill") then
                             pcall(function() obj.BackgroundColor3 = Theme.Accent end)
                         end
                     end
-                    -- Красим текст цифр (Value)
                     if obj:IsA("TextLabel") and obj.Parent and obj.Parent.Name == "Slider" then
                         pcall(function() obj.TextColor3 = Theme.Accent end)
                     end
@@ -664,7 +682,6 @@ local success, errorMessage = pcall(function()
         end
     end
     
-    -- Сохраняем ссылку в глобальную переменную для плагинов
     _G.ApplyTheme = ApplyTheme
 
     -- =========================================
@@ -918,7 +935,7 @@ local success, errorMessage = pcall(function()
                 end
                 UpdateTabPositions()
                 pluginTabs[name] = nil
-                SwitchTab("Visuals")
+                -- Убрано принудительное SwitchTab("Visuals")
             end
             if pluginCleanups[name] then
                 for _, fn in ipairs(pluginCleanups[name]) do pcall(fn) end
@@ -1047,6 +1064,8 @@ end]]
         pluginListFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
         pluginListFrame.Parent = ListPanel
         local L = Instance.new("UIListLayout", pluginListFrame); L.Padding = UDim.new(0, 4)
+        
+        AddScrollSupport(pluginListFrame)
 
         local Input = Instance.new("TextBox")
         Input.Size = UDim2.new(1,-10,0,40); Input.BackgroundColor3 = Color3.fromRGB(20,20,20); Input.TextColor3 = Theme.Text
@@ -1880,4 +1899,4 @@ end]]
     end))
 end)
 
-if not success then warn("[SCEEThub Error]: " .. tostring(errorMessage)) else print("[SCEEThub]: v14.1 UNIVERSAL Loaded.") end
+if not success then warn("[SCEEThub Error]: " .. tostring(errorMessage)) else print("[SCEEThub]: v14.2 UNIVERSAL Loaded.") end
