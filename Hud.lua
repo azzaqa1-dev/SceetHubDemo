@@ -936,7 +936,6 @@ local success, errorMessage = pcall(function()
                     local runSuccess, err = pcall(pluginFunc, isolatedAPI)
                     if runSuccess then
                         activePluginInstances[name] = true
-                        -- Применяем сохраненные настройки, если есть
                         if state.pluginData and state.pluginData[name] and isolatedAPI.onLoad then
                             pcall(isolatedAPI.onLoad, state.pluginData[name])
                         end
@@ -1830,14 +1829,28 @@ end]]
     RefreshPluginList()
     SwitchTab("Visuals")
 
-    -- Обработка нажатий биндов
+    -- Обработка нажатий биндов и меню
     table.insert(_connections, UserInputService.InputBegan:Connect(function(input, processed)
-        if _closed or processed then return end
-        
+        if _closed then return end
+
+        -- 1. Закрытие по Delete
+        if input.KeyCode == Enum.KeyCode.Delete then
+            CloseMenu()
+            return
+        end
+
+        -- 2. Сворачивание/разворачивание меню по клавише (Home / RightShift)
+        if input.KeyCode == state.menuKey or input.KeyCode == state.toggleKey then
+            Main.Visible = not Main.Visible
+            return
+        end
+
+        -- 3. Обработка биндов (только если не обработано игрой)
+        if processed then return end
+
         for stateKey, data in pairs(state.keybinds) do
             if data.key == input.KeyCode then
                 state[stateKey] = not state[stateKey]
-                
                 for _, ref in ipairs(UI_References.Checkboxes) do
                     if ref.key == stateKey then
                         ref.update(state[stateKey])
