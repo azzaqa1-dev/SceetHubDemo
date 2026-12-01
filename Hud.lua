@@ -115,7 +115,7 @@ local success, errorMessage = pcall(function()
         -- NEW RAGE MODE SETTINGS
         rageMode = false, -- Злая функция (резкая наводка за спину / крутилка)
         rageSpinSpeed = 360, -- скорость крутилки
-        rageAntiAim = true, -- включить крутилку
+        rageAntiAim = false, -- включить крутилку
     }
 
     -- =========================================
@@ -1679,14 +1679,15 @@ end]]
         -- RAGE AIMBOT & ANTI-AIM (КРУТИЛКА)
         -- ==========================================
         
-        -- 1. Крутилка (Anti-Aim)
-        if state.rageAntiAim and player.Character then
-            local hrp = player.Character:FindFirstChild("HumanoidRootPart")
-            if hrp then
-                local spinAngle = math.rad(state.rageSpinSpeed) * dt
-                hrp.CFrame = hrp.CFrame * CFrame.Angles(0, spinAngle, 0)
-            end
-        end
+
+local hvhAA = state.hvh and state.hvh.aaEnabled and state.hvh.aaEnabled()
+if state.rageAntiAim and not hvhAA and player.Character and state.rageEnabled then
+    local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+    if hrp then
+        local spinAngle = math.rad(state.rageSpinSpeed) * dt
+        hrp.CFrame = hrp.CFrame * CFrame.Angles(0, spinAngle, 0)
+    end
+end
 
         -- 2. Аимбот
         if closestTarget then
