@@ -111,6 +111,11 @@ local success, errorMessage = pcall(function()
         ambientR = 0, ambientG = 0, ambientB = 0,
         keybinds = {},
         pluginData = {},
+        
+        -- NEW RAGE MODE SETTINGS
+        rageMode = false, -- Злая функция (резкая наводка за спину / крутилка)
+        rageSpinSpeed = 360, -- скорость крутилки
+        rageAntiAim = true, -- включить крутилку
     }
 
     -- =========================================
@@ -316,7 +321,6 @@ local success, errorMessage = pcall(function()
     Sidebar.ElasticBehavior = Enum.ElasticBehavior.Never
     Sidebar.Active = true
 
-    -- Универсальная прокрутка (работает через UIS и проверку позиции мыши)
     local function AddScrollSupport(scrollFrame)
         UserInputService.InputChanged:Connect(function(input)
             if _closed then return end
@@ -858,6 +862,13 @@ local success, errorMessage = pcall(function()
         CreateSlider(RP, "Smoothness", 0, 100, 0, function(v) state.rageSmooth = v / 100 end, "rageSmooth")
         CreateSlider(RP, "Prediction", 0, 100, 10, function(v) state.ragePrediction = v / 100 end, "ragePrediction")
 
+        -- НОВЫЕ ФУНКЦИИ РЕЙДЖА
+        CreateCheckbox(RP, "Enable Anti-Aim (Spin)", false, function(v) state.rageAntiAim = v end, "rageAntiAim")
+        CreateSlider(RP, "Spin Speed", 90, 1440, 360, function(v) state.rageSpinSpeed = v end, "rageSpinSpeed")
+        CreateCheckbox(RP, "Third Person Rage", false, function(v) state.rageThirdPerson = v end, "rageThirdPerson")
+        CreateSlider(RP, "TP Distance", 5, 25, 12, function(v) state.rageTP_Dist = v end, "rageTP_Dist")
+        CreateCheckbox(RP, "RAGE MODE (Snap Behind)", false, function(v) state.rageMode = v end, "rageMode")
+
         CreateCheckbox(AP, "Target Head", true, function(v) state.ragePart = v and "Head" or "Torso" end)
         CreateCheckbox(AP, "Target Torso", false, function(v) state.ragePart = v and "Torso" or "Head" end)
         CreateCheckbox(AP, "Ignore Dead", true, function(v) state.ignoreDead = v end, "ignoreDead")
@@ -947,7 +958,6 @@ local success, errorMessage = pcall(function()
                 end
                 UpdateTabPositions()
                 pluginTabs[name] = nil
-                -- Убрано принудительное SwitchTab("Visuals")
             end
             if pluginCleanups[name] then
                 for _, fn in ipairs(pluginCleanups[name]) do pcall(fn) end
@@ -1407,12 +1417,17 @@ end]]
         end
 
         if state.fovEnabled then cam.FieldOfView = state.fov end
-        if state.thirdperson then
-            player.CameraMaxZoomDistance = state.tpDist
-            player.CameraMinZoomDistance = state.tpDist
+        
+        -- Обработка камеры: ThirdPerson и RageMode
+        if state.rageThirdPerson or state.thirdperson then
+            local dist = state.rageThirdPerson and state.rageTP_Dist or state.tpDist
+            player.CameraMaxZoomDistance = dist
+            player.CameraMinZoomDistance = dist
+            player.CameraMode = Enum.CameraMode.Classic
         else
             player.CameraMaxZoomDistance = 128
             player.CameraMinZoomDistance = 0.5
+            player.CameraMode = Enum.CameraMode.Classic
         end
 
         if player.Character and state.selfChams then
@@ -1621,27 +1636,50 @@ end]]
             end
         end
 
+        -- ==========================================
+        -- RAGE AIMBOT & ANTI-AIM (КРУТИЛКА)
+        -- ==========================================
+        
+        -- 1. Крутилка (Anti-Aim) - ломает хитбокс
+        if state.rageAntiAim and player.Character then
+            local hrp = player.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                -- Вращаем ТОЛЬКО модель персонажа, камеру не трогаем
+                local spinAngle = math.rad(state.rageSpinSpeed) * dt
+                hrp.CFrame = hrp.CFrame * CFrame.Angles(0, spinAngle, 0)
+            end
+        end
+
+        -- 2. Аимбот (Резкая наводка / За спину)
         if closestTarget then
             local part  = closestTarget.part
             local info  = closestTarget.info
             local aimAt = part.Position
 
-            if state.ragePrediction and state.ragePrediction > 0 and info.root then
+            -- Предсказание движения (Prediction)
+            if state.ragePrediction > 0 and info.root then
                 aimAt = aimAt + info.root.AssemblyLinearVelocity * (state.ragePrediction * 0.2)
             end
 
             local fire = true
-            if state.hitChance and state.hitChance < 100 then
+            if state.hitChance < 100 then
                 fire = math.random(1, 100) <= state.hitChance
             end
 
             if fire then
                 local targetCF = CFrame.lookAt(cam.CFrame.Position, aimAt)
-                local smooth   = state.rageSmooth or 0
-                if smooth <= 0 then
+                
+                if state.rageMode then
+                    -- RAGE MODE: Резкий снап, даже если камера сзади (3-е лицо)
                     cam.CFrame = targetCF
                 else
-                    cam.CFrame = cam.CFrame:Lerp(targetCF, 1 - smooth)
+                    -- Обычный режим (с учетом Smoothness)
+                    local smooth = state.rageSmooth or 0
+                    if smooth <= 0 then
+                        cam.CFrame = targetCF
+                    else
+                        cam.CFrame = cam.CFrame:Lerp(targetCF, 1 - smooth)
+                    end
                 end
 
                 if state.rageAutoFire then
@@ -1874,6 +1912,7 @@ end]]
     AddBind("Ragebot", "rageEnabled")
     AddBind("ESP", "espEnabled")
     AddBind("Silent Aim", "silentAim")
+    AddBind("Rage Mode (Snap)", "rageMode")
     
     ApplyTheme()
     RefreshPluginList()
@@ -1883,19 +1922,16 @@ end]]
     table.insert(_connections, UserInputService.InputBegan:Connect(function(input, processed)
         if _closed then return end
 
-        -- 1. Закрытие по Delete
         if input.KeyCode == Enum.KeyCode.Delete then
             CloseMenu()
             return
         end
 
-        -- 2. Сворачивание/разворачивание меню по клавише (Home / RightShift)
         if input.KeyCode == state.menuKey or input.KeyCode == state.toggleKey then
             Main.Visible = not Main.Visible
             return
         end
 
-        -- 3. Обработка биндов (только если не обработано игрой)
         if processed then return end
 
         for stateKey, data in pairs(state.keybinds) do
@@ -1911,4 +1947,4 @@ end]]
     end))
 end)
 
-if not success then warn("[SCEEThub Error]: " .. tostring(errorMessage)) else print("[SCEEThub]: v14.2 UNIVERSAL Loaded.") end
+if not success then warn("[SCEEThub Error]: " .. tostring(errorMessage)) else print("[SCEEThub]: v14.4 UNIVERSAL Loaded.") end
