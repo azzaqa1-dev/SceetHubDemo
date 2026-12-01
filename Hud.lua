@@ -1377,6 +1377,21 @@ end]]
 
     local frames, lastTime, fps, ping, hue = 0, tick(), 0, 0, 0
 
+
+
+      -- Переменные для ручной прокрутки камеры (fixcam)
+    local camYaw, camPitch = 0, 0
+    
+    table.insert(_connections, UserInputService.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement then
+            if state.rageThirdPerson or state.thirdperson then
+                -- Крутим камеру мышкой, пока включен 3-ий вид
+                camYaw = camYaw - input.Delta.X * 0.15
+                camPitch = math.clamp(camPitch - input.Delta.Y * 0.15, -80, 80)
+            end
+        end
+    end))
+
     table.insert(_connections, RunService.RenderStepped:Connect(function(dt)
         if _closed then return end
         local cam = Workspace.CurrentCamera
@@ -1390,6 +1405,42 @@ end]]
         pcall(function()
             ping = math.floor(game:GetService("Stats").Network.ServerStatsItem["Data Ping"]:GetValue())
         end)
+
+        -- ==========================================
+        -- ФИКСАЦИЯ КАМЕРЫ ОТ ТРЕТЬЕГО ЛИЦА (INFYIELD FIXCAM)
+        -- ==========================================
+        if state.rageThirdPerson or state.thirdperson then
+            local dist = state.rageThirdPerson and state.rageTP_Dist or state.tpDist
+            if player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                local hrp = player.Character.HumanoidRootPart
+                cam.CameraType = Enum.CameraType.Scriptable
+                
+                -- НЕ БЛОКИРУЕМ МЫШЬ, иначе будет залипание
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+                
+                -- Математика сферической камеры вокруг персонажа
+                local startPos = hrp.Position + Vector3.new(0, 2, 0)
+                local radYaw = math.rad(camYaw)
+                local radPitch = math.rad(camPitch)
+                
+                local offset = Vector3.new(
+                    math.sin(radYaw) * math.cos(radPitch),
+                    math.sin(radPitch),
+                    math.cos(radYaw) * math.cos(radPitch)
+                ) * dist
+                
+                local camPos = startPos + offset
+                cam.CFrame = CFrame.lookAt(camPos, startPos)
+            end
+        else
+            -- Возвращаем всё как было
+            if cam.CameraType == Enum.CameraType.Scriptable then
+                cam.CameraType = Enum.CameraType.Custom
+                UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+            end
+        end
+        -- ==========================================
+        -- ==========================================
 
         if state.rainbowMode and ApplyTheme then
             hue = (hue + dt * 0.2) % 1
@@ -1417,18 +1468,6 @@ end]]
         end
 
         if state.fovEnabled then cam.FieldOfView = state.fov end
-        
-        -- Обработка камеры: ThirdPerson и RageMode
-        if state.rageThirdPerson or state.thirdperson then
-            local dist = state.rageThirdPerson and state.rageTP_Dist or state.tpDist
-            player.CameraMaxZoomDistance = dist
-            player.CameraMinZoomDistance = dist
-            player.CameraMode = Enum.CameraMode.Classic
-        else
-            player.CameraMaxZoomDistance = 128
-            player.CameraMinZoomDistance = 0.5
-            player.CameraMode = Enum.CameraMode.Classic
-        end
 
         if player.Character and state.selfChams then
             if not selfHighlight then
@@ -1640,23 +1679,21 @@ end]]
         -- RAGE AIMBOT & ANTI-AIM (КРУТИЛКА)
         -- ==========================================
         
-        -- 1. Крутилка (Anti-Aim) - ломает хитбокс
+        -- 1. Крутилка (Anti-Aim)
         if state.rageAntiAim and player.Character then
             local hrp = player.Character:FindFirstChild("HumanoidRootPart")
             if hrp then
-                -- Вращаем ТОЛЬКО модель персонажа, камеру не трогаем
                 local spinAngle = math.rad(state.rageSpinSpeed) * dt
                 hrp.CFrame = hrp.CFrame * CFrame.Angles(0, spinAngle, 0)
             end
         end
 
-        -- 2. Аимбот (Резкая наводка / За спину)
+        -- 2. Аимбот
         if closestTarget then
             local part  = closestTarget.part
             local info  = closestTarget.info
             local aimAt = part.Position
 
-            -- Предсказание движения (Prediction)
             if state.ragePrediction > 0 and info.root then
                 aimAt = aimAt + info.root.AssemblyLinearVelocity * (state.ragePrediction * 0.2)
             end
@@ -1670,10 +1707,8 @@ end]]
                 local targetCF = CFrame.lookAt(cam.CFrame.Position, aimAt)
                 
                 if state.rageMode then
-                    -- RAGE MODE: Резкий снап, даже если камера сзади (3-е лицо)
                     cam.CFrame = targetCF
                 else
-                    -- Обычный режим (с учетом Smoothness)
                     local smooth = state.rageSmooth or 0
                     if smooth <= 0 then
                         cam.CFrame = targetCF
